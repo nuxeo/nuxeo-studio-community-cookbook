@@ -7,6 +7,7 @@ It is a bit complex and some parts may look overkill, but simplification is not 
 limit the duplication of the dom elements (that are basically the same for each column), but Polymer 2
 is less easy to work with when it comes to dynamic dom generation, and the code would be even more complex.
 
+The caller passes the configuration currently displayed to open(config).
 When the user hits "Save", the config is sent (via an operation) then an event is raised, so the parent element
 can update its display.
 
@@ -134,8 +135,6 @@ First release on 2023-03-25
       }
     </style>
 
-    <nuxeo-connection id="nx" user="{{user}}"></nuxeo-connection>
-    <nuxeo-operation id="getConfigOp" op="javascript.HomePageConfiguration_GetUserConfig"></nuxeo-operation>
     <nuxeo-operation id="saveConfigOp" op="javascript.HomePageConfiguration_SaveUserConfig"></nuxeo-operation>
 
     <paper-dialog id="dialog" with-backdrop>
@@ -218,31 +217,14 @@ First release on 2023-03-25
           value: function () {
             return [];
           }
-        },
-        user: Object
+        }
       },
 
-      open: function() {
-        return this._loadConfig().then(function() {
-          this.$.dialog.open();
-        }.bind(this));
-      },
-
-      _loadConfig: function() {
-        return this.$.getConfigOp
-          .execute()
-          .then(function(config) {
-            var parsed = config;
-            if (typeof config === 'string') {
-              parsed = JSON.parse(config);
-            }
-            this.config = this.normalizeConfig(parsed);
-            this._syncListsFromConfig();
-          }.bind(this))
-          .catch(function onError() {
-            this.config = this.getDefaultConfig();
-            this._syncListsFromConfig();
-          }.bind(this));
+      // Opens the dialog, starting from the configuration currently displayed (or the default one)
+      open: function(config) {
+        this.config = this.normalizeConfig(config || this.getDefaultConfig());
+        this._syncListsFromConfig();
+        this.$.dialog.open();
       },
 
       _syncListsFromConfig: function() {
@@ -370,7 +352,16 @@ First release on 2023-03-25
           return;
         }
 
-        var payload = JSON.parse(payloadRaw);
+        var payload;
+        try {
+          payload = JSON.parse(payloadRaw);
+        } catch (e) {
+          // Not one of our widgets (text dropped from elsewhere, for example)
+          return;
+        }
+        if (!payload || !payload.widgetId) {
+          return;
+        }
         if (!destination) {
           var target = clueList || event.target.closest('.list') || event.currentTarget;
           var dropTarget = clueItem || event.target.closest('.item');

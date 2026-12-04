@@ -36,18 +36,18 @@ First, import the element (adapt the path):
 * To automatically fetch the value, use the auto property:
 
 ```html
-<nuxeo-user-preferences id="userPref" key="thePref" value="[[value]]" auto></nuxeo-user-preferences>
+<nuxeo-user-preferences id="userPref" key="thePref" value="{{value}}" auto></nuxeo-user-preferences>
 ```
 
 * No auto property => fetch on demand and explicitely call `getValue()`.
 
 ```html
-<nuxeo-user-preferences id="userPref" key="thePref" value="[[value]]"></nuxeo-user-preferences>
+<nuxeo-user-preferences id="userPref" key="thePref" value="{{value}}"></nuxeo-user-preferences>
 . . .
 this.$.userPref.getValue();
 ```
 
-In all cases (auto or manual), you can set an observer on the preference to detect once it has been fetched.
+In all cases (auto or manual), you can set an observer on the preference to detect once it has been fetched. `getValue()` also returns a promise, resolved once the value has been set.
 
 > [!IMPORTANT]
 > **GETTING A PREFERENCE THAT DOES NOT EXIST**
@@ -72,7 +72,7 @@ In all cases (auto or manual), you can set an observer on the preference to dete
 
 ### Setting a Preference
 
-Setting a preference requires the `nuxeo-user-preferences` element has an ID and you call its `setValue()` method. It is an asynchronous call that returns a promise, so you can handle success and error cases.
+Setting a preference requires the `nuxeo-user-preferences` element has an ID and you call its `setValue()` method. It is an asynchronous call that returns a promise, so you can handle success and error cases (the promise is rejected if the value could not be saved).
 
 The value must be a string (call JSON.stringify before if needed).
 

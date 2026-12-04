@@ -16,12 +16,13 @@ function run(input, params) {
   configJson = params.configJson;
   
   Auth.LoginAs(null, {});
-  
-  doc = getUserDoc();
-  doc["uhc:configJson"] = configJson;
-  doc = Document.Save(doc, {});
-  
-  Auth.Logout(null, {});
+  try {
+    doc = getUserDoc();
+    doc["uhc:configJson"] = configJson;
+    doc = Document.Save(doc, {});
+  } finally {
+    Auth.Logout(null, {});
+  }
   
   return org.nuxeo.ecm.core.api.Blobs.createJSONBlob('{"saveConfigStatus": "DONE"}');
 
@@ -34,7 +35,8 @@ function getUserDoc() {
   
   user = currentUser.actingUser ? currentUser.actingUser : currentUser.name;
   
-  nxql = "SELECT * FROM UserHomeConfig WHERE uhc:user = '" + user + "' ";
+  // Escape the quotes, in case the user name has one
+  nxql = "SELECT * FROM UserHomeConfig WHERE uhc:user = '" + user.replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "' ";
   nxql += " AND ecm:isVersion = 0 AND ecm:isTrashed = 0 AND ecm:isProxy = 0";
   
   docs = Repository.Query(null, {"query": nxql});

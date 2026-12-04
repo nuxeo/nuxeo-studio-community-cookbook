@@ -39,10 +39,6 @@ First release on 2023-03-25
         }
       },
 
-      ready: function() {
-        this.refresh();
-      },
-
       _visibleChanged: function(visible) {
         if(visible) {
           this.refresh();
@@ -50,14 +46,17 @@ First release on 2023-03-25
       },
 
       refresh: function() {
-        if(!this.isDisplayed(this.is)) {
+        // See NuxeoHomeConfigBehavior
+        if(!this.isDisplayed(this.is) || !this.state) {
           return;
         }
         this.query = this._buildQuery(this.state);
+        // Needed when the query did not change (the search then runs only once)
+        this.$.homeSearch.search();
       },
 
       _buildQuery: function(state) {
-        return `SELECT * FROM Document WHERE ecm:currentLifeCycleState = '${state}' `;
+        return `SELECT * FROM Document WHERE ecm:currentLifeCycleState = '${this.escapeNxqlString(state)}' `;
       }
     });
   </script>

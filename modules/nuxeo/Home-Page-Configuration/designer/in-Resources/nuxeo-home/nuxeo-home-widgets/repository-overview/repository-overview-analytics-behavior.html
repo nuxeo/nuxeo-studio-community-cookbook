@@ -12,6 +12,10 @@ First release on 2023-03-25
   var Nuxeo = Nuxeo || {};
   (function() {
 
+    // Max. number of distinct binaries (digests) aggregated to compute the size of the binaries. Must stay
+    // below the OpenSearch search.max_buckets setting (65,535 by default). Above it, the size is a lower bound.
+    const MAX_DISTINCT_BINARIES = 10000;
+
     /**
      * @polymerBehavior Nuxeo.RepositoryOverviewBehaviorImpl
      */
@@ -187,6 +191,12 @@ First release on 2023-03-25
         this.endDate = moment().utc().toISOString();
       },
 
+      /*
+       * Size of the binaries: one terms bucket per distinct binary (digest), with the max of its length.
+       * The buckets are summed client side (see sumBinariesSize): pipeline aggregations (sum_bucket) are
+       * rejected by the OpenSearch passthrough since Nuxeo LTS 2025.29.
+       * See MAX_DISTINCT_BINARIES.
+       */
       getBinariesSizeQueryTemplate: function(strDocList) {
         if(!strDocList) {
           strDocList =["File", "Picture", "Video", "Audio"];
@@ -195,6 +205,7 @@ First release on 2023-03-25
                                  .map(x => x.trim()).filter(Boolean);
         }
         return {
+          "size": 0,
           "query": {
             "bool": {
               "must": [
@@ -210,7 +221,7 @@ First release on 2023-03-25
             "digests": {
               "terms": {
                 "field": "file:content.digest",
-                "size": 1000000000
+                "size": MAX_DISTINCT_BINARIES
               },
               "aggs": {
                 "max": {
@@ -219,14 +230,27 @@ First release on 2023-03-25
                   }
                 }
               }
-            },
-            "total_size": {
-              "sum_bucket": {
-                "buckets_path": "digests>max"
-              }
             }
           }
         }
+      },
+
+      // filter_path for the getBinariesSizeQueryTemplate query: only the max of each bucket is needed
+      getBinariesSizeFilterPath: function() {
+        return 'aggregations.digests.buckets.max.value,aggregations.digests.sum_other_doc_count';
+      },
+
+      // Returns {total: number, partial: boolean} from the response of the getBinariesSizeQueryTemplate query
+      sumBinariesSize: function(response) {
+        let digests = response && response.aggregations && response.aggregations.digests;
+        let buckets = (digests && digests.buckets) || [];
+        let total = buckets.reduce(function(sum, bucket) {
+          return sum + ((bucket.max && bucket.max.value) || 0);
+        }, 0);
+        return {
+          total: total,
+          partial: !!(digests && digests.sum_other_doc_count > 0)
+        };
       },
 
       _formatStringList(list) {
@@ -248,65 +272,27 @@ First release on 2023-03-25
         return !array || array.length === 0;
       },
 
-      _FormatDuration: function(duration) {
-        let seconds = Math.floor(duration / 1000);
-        let minutes = Math.floor(seconds / 60);
-        let hours = Math.floor(minutes / 60);
-        const days = Math.floor(hours / 24);
-        let result = '';
-        hours -= days * 24;
-        minutes = minutes - days * 24 * 60 - hours * 60;
-        seconds = seconds - days * 24 * 60 * 60 - hours * 60 * 60 - minutes * 60;
-        if (days > 0) {
-          result += `${days}`;
-          result += this.i18n(days > 0 ? 'label.duration.day.plural' : 'label.duration.day');
-        }
-        if (hours > 0) {
-          result += `${hours}`;
-          result += this.i18n(hours > 0 ? 'label.duration.hour.plural' : 'label.duration.hour');
-        }
-        if (minutes > 0) {
-          result += `${minutes}`;
-          result += this.i18n(days > 0 ? 'label.duration.minute.plural' : 'label.duration.minute');
-        }
-        if (seconds > 0) {
-          result += `${seconds}`;
-          result += this.i18n(days > 0 ? 'label.duration.second.plural' : 'label.duration.second');
-        }
-        return result;
-      },
-
-      _formatDateLabels: function(data,format) {
-        return data.map(function(entry) {
-          if (Array.isArray(entry.value)) {
-            return entry.value.map(this._formatDateLabels.bind(this));
-          }
+      _formatDateLabels: function(data, format) {
+        return (data || []).map(function(entry) {
           return moment(entry.key).format(format);
         });
       },
 
+      // Translates the keys. With a prefix ("label.document.type.", for example), tries prefix + key, then
+      // prefix + lowercase key (naming convention for document types), then the key itself.
       _formatLabels: function(data, prefix) {
-        return data.map(function(entry) {
-          if (Array.isArray(entry.value)) {
-            entry.value.map(this._formatLabels.bind(this));
-          }
-
+        return (data || []).map(function(entry) {
+          let key = String(entry.key);
           if(prefix) {
-            let toTranslate = prefix + entry.key;
-            let translated = this.i18n(toTranslate);
-            if(translated === toTranslate) {
-              // example: passing prefix as "label.document.type.", but the
-              // key is "Picture" => label.document.type.Picture is not a
-              // valid key, naming convention requires (for document types)
-              // the type to be lower case.
-              toTranslate = prefix + entry.key.toLowerCase();
-              return this.i18n(toTranslate);
+            let candidates = [prefix + key, prefix + key.toLowerCase()];
+            for (let i = 0; i < candidates.length; i++) {
+              let translated = this.i18n(candidates[i]);
+              if (translated !== candidates[i]) {
+                return translated;
+              }
             }
-
           }
-
-          return this.i18n(entry.key);
-          return prefix ? this.i18n(prefix+entry.key) : this.i18n(entry.key);
+          return this.i18n(key);
         }.bind(this));
       },
 

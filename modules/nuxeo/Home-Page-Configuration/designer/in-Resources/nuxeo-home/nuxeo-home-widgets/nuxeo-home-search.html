@@ -19,12 +19,17 @@ Properties:
      ---------------------------------------------------------------------------------------------------------
      We recommend you keep this element as simple as possible. It is meant to be reused, of course, but still.
   * order-by is optional. It is the expression passed after "ORDER BY", like "dc:created DESC")
+  * Searching:
+    * The search runs when the query (or order-by) changes.
+    * To refresh the results with the same query (typically, when the widget becomes visible),
+      call search(). Several calls in a row run a single search.
   * IMPORTANT
     This element always add the usual filters to the query:
             ecm:mixinType != 'HiddenInNavigation'
         AND ecm:isVersion = 0
         AND ecm:isProxy = 0
         AND ecm:isTrashed = 0
+    The WHERE clause of the query is put between parentheses, so an OR in it does not bypass these filters.
 
 Ideas for whoever wants to improve it :-)
   * Allow for choosing the columns to display, including the title, the "hidden" property, etc.
@@ -38,7 +43,7 @@ First release on 2023-03-25
 @author Thibaud Arguillere
 -->
 <link rel="import" href="../nuxeo-home-config/nuxeo-home-config-behavior.html">
- <link rel="import" href="nuxeo-home-style.html">
+<link rel="import" href="nuxeo-home-style.html">
 <dom-module id="nuxeo-home-search">
   <template>
     <style include="nuxeo-styles nuxeo-home-style">
@@ -49,7 +54,7 @@ First release on 2023-03-25
         id="thePageProvider"
         query="[[finalQuery]]"
         page-size="20"
-        schemas="[[shemas]]"
+        schemas="[[schemas]]"
         enrichers="thumbnail"
         headers='{"fetch-document": "properties"}'
       ></nuxeo-page-provider>
@@ -71,7 +76,7 @@ First release on 2023-03-25
           </template>
         </nuxeo-data-table-column>
 
-        <template is="dom-if" if="[[_hasColumn('dc:modified')]]">
+        <template is="dom-if" if="[[_hasColumn(columns, 'dc:modified')]]">
            <nuxeo-data-table-column name="[[i18n('documentContentView.datatable.header.modified')]]" flex="50">
              <template>
                <nuxeo-date datetime="[[item.properties.dc:modified]]" format="relative"></nuxeo-date>
@@ -79,7 +84,7 @@ First release on 2023-03-25
            </nuxeo-data-table-column>
         </template>
 
-        <template is="dom-if" if="[[_hasColumn('dc:lastContributor')]]">
+        <template is="dom-if" if="[[_hasColumn(columns, 'dc:lastContributor')]]">
           <nuxeo-data-table-column name="[[i18n('documentContentView.datatable.header.lastContributor')]]" flex="50">
             <template>
               <nuxeo-user-tag user="[[item.properties.dc:lastContributor]]"></nuxeo-user-tag>
@@ -87,7 +92,7 @@ First release on 2023-03-25
           </nuxeo-data-table-column>
         </template>
 
-        <template is="dom-if" if="[[_hasColumn('dc:created')]]">
+        <template is="dom-if" if="[[_hasColumn(columns, 'dc:created')]]">
           <nuxeo-data-table-column name="[[i18n('documentContentView.datatable.header.created')]]" flex="50">
             <template>
               <nuxeo-date datetime="[[item.properties.dc:created]]" format="relative"></nuxeo-date>
@@ -95,7 +100,7 @@ First release on 2023-03-25
           </nuxeo-data-table-column>
         </template>
 
-        <template is="dom-if" if="[[_hasColumn('dc:creator')]]">
+        <template is="dom-if" if="[[_hasColumn(columns, 'dc:creator')]]">
           <nuxeo-data-table-column name="[[i18n('documentContentView.datatable.header.author')]]" flex="50">
             <template>
               <nuxeo-user-tag user="[[item.properties.dc:creator]]"></nuxeo-user-tag>
@@ -103,8 +108,8 @@ First release on 2023-03-25
           </nuxeo-data-table-column>
         </template>
 
-        <template is="dom-if" if="[[_hasColumn('dc:expired')]]">
-          <nuxeo-data-table-column name="[[i18nCustom('nuxeo.home.expired', 'Expired')]]" flex="50">
+        <template is="dom-if" if="[[_hasColumn(columns, 'dc:expired')]]">
+          <nuxeo-data-table-column name="[[i18n('home.ui.expired')]]" flex="50">
             <template>
               <nuxeo-date datetime="[[item.properties.dc:expired]]"></nuxeo-date>
             </template>
@@ -126,63 +131,64 @@ First release on 2023-03-25
           value: "nuxeo:search"
         },
         query: String,
-        shemas: {
+        schemas: {
           type: String,
           value: "dublincore,common,uid"
         },
         orderBy: String,
-        finalQuery: String,
+        finalQuery: {
+          type: String,
+          computed: '_computeFinalQuery(query, orderBy)',
+          observer: '_finalQueryChanged'
+        },
         columns: {
           type: String,
           value: "dc:modified,dc:lastContributor"
         }
       },
 
-      observers: [
-        '_computeFinalQuery(query, orderBy)'
-      ],
-
       _computeFinalQuery: function(query, orderBy) {
-        if (query) {
-          let toAdd = "ecm:mixinType != 'HiddenInNavigation' AND ecm:isVersion = 0 AND ecm:isProxy = 0 AND ecm:isTrashed = 0";
-          if(query.toLowerCase().indexOf(" where ") < 0) {
-            toAdd = " WHERE " + toAdd;
-          } else {
-            toAdd = " AND " + toAdd;
-          }
-          if (orderBy) {
-            toAdd += " ORDER BY " + orderBy;
-          }
-          finalQuery = query + toAdd;
+        if (!query) {
+          return '';
+        }
+        let filters = "ecm:mixinType != 'HiddenInNavigation' AND ecm:isVersion = 0 AND ecm:isProxy = 0 AND ecm:isTrashed = 0";
+        let finalQuery;
+        // The caller's WHERE clause goes between parentheses, so an OR in it does not bypass the filters
+        let where = /\swhere\s/i.exec(query);
+        if (where) {
+          let clause = query.substring(where.index + where[0].length).trim();
+          finalQuery = query.substring(0, where.index) + " WHERE (" + clause + ") AND " + filters;
         } else {
-          finalQuery = query;
+          finalQuery = query.trim() + " WHERE " + filters;
         }
-        this.finalQuery = finalQuery;
-        this._refresh();
-      },
-      
-      ready: function() {
-        this._refresh();
+        if (orderBy) {
+          finalQuery += " ORDER BY " + orderBy;
+        }
+        return finalQuery;
       },
 
-      _hasColumn: function(xpath) {
-        return this.columns && this.columns.indexOf(xpath) > -1;
+      _finalQueryChanged: function() {
+        this.search();
       },
 
-      // Called from users of the element
+      _hasColumn: function(columns, xpath) {
+        if (!columns) {
+          return false;
+        }
+        return columns.split(',')
+                      .map(function(column) {
+                        return column.trim();
+                      })
+                      .indexOf(xpath) > -1;
+      },
+
+      // Called from users of the element. Several calls in a row run a single search.
       search: function() {
-        this._refresh();
-      },
-      
-      _visibleChanged(visible) {
-        if (visible) {
-          this._refresh();
-        }
+        this.debounce('nuxeo-home-search', this._fetch.bind(this));
       },
 
-      _refresh() {
-        if(!this.$.foundDocs || !this.finalQuery) {
-          //console.log("No query or no foundDocs element, not refreshing");
+      _fetch: function() {
+        if(!this.finalQuery) {
           return;
         }
         this.$.foundDocs.fetch();
@@ -201,14 +207,7 @@ First release on 2023-03-25
           };
         }
         this.fire('navigate', detail);
-      },
-
-       urlFor: function(doc) {
-         if (doc && doc.uid) {
-           return this.urlForDoc(doc.uid);
-         }
-         return "#";
-       }
+      }
     });
   </script>
 </dom-module>

@@ -35,7 +35,7 @@ First release on 2023-03-25
         DEFAULT_CONFIG: {
           type: Object,
           value: {
-            column1: ['recentlyEdited', 'recentlyEdited'],
+            column1: ['recentlyEdited', 'recentlyViewed'],
             column2: ['tasks', 'favorites']
           }
         }
@@ -47,6 +47,30 @@ First release on 2023-03-25
 
       getDefaultConfig: function () {
         return this.cloneConfig(this.DEFAULT_CONFIG);
+      },
+
+      // Returns the configuration object for a stored value (JSON string or already parsed object).
+      // Falls back to the default configuration when there is no value, when the value is "NOT_FOUND"
+      // (see nuxeo-user-preferences), or when it is not a valid configuration.
+      parseConfig: function (value) {
+        if (!value || value === 'NOT_FOUND') {
+          return this.getDefaultConfig();
+        }
+        let parsed = value;
+        if (typeof value === 'string') {
+          try {
+            parsed = JSON.parse(value);
+          } catch (e) {
+            console.warn('Invalid home page configuration, using the default one', e);
+            return this.getDefaultConfig();
+          }
+        }
+        if (!parsed || typeof parsed !== 'object' ||
+            (!Array.isArray(parsed.column1) && !Array.isArray(parsed.column2))) {
+          console.warn('Invalid home page configuration, using the default one', parsed);
+          return this.getDefaultConfig();
+        }
+        return parsed;
       },
 
       _getAvailableWidgetsNoCopy() {
@@ -61,42 +85,33 @@ First release on 2023-03-25
       },
 
       setAvailableWidgets: function (widgets) {
-        Nuxeo.HomeConfigState.availableWidgets = widgets.slice();
+        Nuxeo.HomeConfigState.availableWidgets = Array.isArray(widgets) ? widgets.slice() : [];
       },
 
+      // Look up by id first: several widgets can share the same element (widgetName)
       _getWidget: function (widgetIdOrName) {
-        // Widget name provided, need to find the id
-        let widget = this._getAvailableWidgetsNoCopy()
-                          .find(function (widget) {
-                            return widget.widgetName === widgetIdOrName || widget.id === widgetIdOrName;
-                          });
-        if (widget) {
-          return widget;
-        } else {
-          // Not found, consider it as not displayed
-          console.warn('Widget with name ' + widgetIdOrName + ' not found in availableWidgets.');
+        let widgets = this._getAvailableWidgetsNoCopy();
+        let widget = widgets.find(function (w) {
+                       return w.id === widgetIdOrName;
+                     }) ||
+                     widgets.find(function (w) {
+                       return w.widgetName === widgetIdOrName;
+                     });
+        if (!widget) {
+          console.warn('Widget ' + widgetIdOrName + ' not found in availableWidgets.');
           return null;
         }
+        return widget;
       },
 
       getElementNameForId: function (widgetId) {
         let widget = this._getWidget(widgetId);
-        if (widget) {
-          return widget.widgetName;
-        } else {
-          console.warn('Widget with id ' + widgetId + ' not found in availableWidgets.');
-          return null;
-        }
+        return widget ? widget.widgetName : null;
       },
 
       getWidgetTitle: function (widgetIdOrName) {
         let widget = this._getWidget(widgetIdOrName);
-        if (widget) {
-          return widget.title;
-        } else {
-          console.warn('Widget with id ' + widgetIdOrName + ' not found in availableWidgets.');
-          return widgetIdOrName;
-        }
+        return widget ? widget.title : widgetIdOrName;
       },
 
       flatten: function (config) {
@@ -140,7 +155,7 @@ First release on 2023-03-25
         return this.normalizeConfig(tempConfig);
       },
 
-      // Check widgets are available 
+      // Keep only available widgets, each one displayed only once
       normalizeConfig: function (config) {
         var safe = config || {};
         var col1 = Array.isArray(safe.column1) ? safe.column1.slice() : [];
@@ -151,11 +166,12 @@ First release on 2023-03-25
                             return widget.id;
                           });
 
-        col1 = col1.filter(function filterAllowed(widgetId) {
-          return allowed.indexOf(widgetId) !== -1;
+        col1 = col1.filter(function filterAllowed(widgetId, index) {
+          return allowed.indexOf(widgetId) !== -1 && col1.indexOf(widgetId) === index;
         });
-        col2 = col2.filter(function filterAllowed(widgetId) {
-          return allowed.indexOf(widgetId) !== -1 && col1.indexOf(widgetId) === -1;
+        col2 = col2.filter(function filterAllowed(widgetId, index) {
+          return allowed.indexOf(widgetId) !== -1 && col1.indexOf(widgetId) === -1 &&
+                 col2.indexOf(widgetId) === index;
         });
 
         let normalized =  {
@@ -170,19 +186,19 @@ First release on 2023-03-25
         Nuxeo.HomeConfigState.displayedWidgets = this.flatten(config);
       },
 
+      // Accepts a widget id or an element name. Several widgets can share the same element
+      // (nuxeo-home-search-state, for example): it is displayed if one of them is.
       isDisplayed: function (widgetIdOrName) {
-        let displayedWidgets = Nuxeo.HomeConfigState.displayedWidgets;
-        if(!displayedWidgets) {
-          return false;
-        }
+        let displayedWidgets = Nuxeo.HomeConfigState.displayedWidgets || [];
+        return this._getAvailableWidgetsNoCopy().some(function (widget) {
+          return (widget.id === widgetIdOrName || widget.widgetName === widgetIdOrName) &&
+                 displayedWidgets.indexOf(widget.id) > -1;
+        });
+      },
 
-        let widget = this._getWidget(widgetIdOrName);
-        if(widget) {
-          return displayedWidgets.indexOf(widget.id) > -1;
-        } else {
-          console.error('Widget with id or name ' + widgetIdOrName + ' not found in availableWidgets.');
-          return false;
-        }
+      // Escapes a value to be used inside single quotes in an NXQL query
+      escapeNxqlString: function (value) {
+        return String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n');
       },
 
       i18nCustom: function (key, defaultValue) {
@@ -190,16 +206,17 @@ First release on 2023-03-25
         if (translated === key) {
           translated = defaultValue ? defaultValue : key;
         }
-         return translated;
+        return translated;
       }
 
     };
 
+    // BrandingBehavior (rebrand attribute) only exists in recent Web UI versions
     /** @polymerBehavior */
     Nuxeo.NuxeoHomeConfigBehavior = [
       Nuxeo.NuxeoHomeConfigImpl,
       Nuxeo.FormatBehavior
-    ];
+    ].concat(Nuxeo.BrandingBehavior ? [Nuxeo.BrandingBehavior] : []);
     
   })();
 </script>

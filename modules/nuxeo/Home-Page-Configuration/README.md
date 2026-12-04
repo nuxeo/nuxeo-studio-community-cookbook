@@ -14,6 +14,8 @@ It can easily be tuned: modify the behavior of widgets, add new widgets, remove,
 * Nuxeo Web UI
 * The [`nuxeo-user-preferences`](https://github.com/nuxeo/nuxeo-studio-community-cookbook/tree/master/modules/nuxeo/nuxeo-user-preferences) element must has been imported in you Designer
 * Nuxeo LTS 2025.16 or greater / Nuxeo LTS 2023.45 or greater, as required by `nuxeo-user-preferences`.
+  * With 2025.16 (and 2023.45), only administrators can create a user preference, so other users can't save their configuration. Use 2025.17 or greater (see `nuxeo-user-preferences`).
+* The "Repository Overview" widget uses the OpenSearch passthrough (like the Analytics of Web UI)
 
 > [!NOTE]
 > For previous versions, use the content of the "Before 2025.16 or 2023.45" folder.
@@ -35,10 +37,12 @@ Once imported in your Studio project, you can of course (and you likely will) ch
 
 `nuxeo-home-page-layout` is the element displaying the widgets:
 
-1. It loads the user configuration
+1. It loads the user configuration (the `HomePageConfiguration` user preference). When there is none, the default configuration applies.
 2. Then displays the widgets in their columns
 
-Displaying thae widget is done by `nuxeo-home-host`, which dynamically creates the element. This requires all possible widgets to be explicitely imported (in `nuxeo-home-host`) with the corresponding `<link ...`.
+Displaying the widget is done by `nuxeo-home-host`, which dynamically creates the element. This requires all possible widgets to be explicitely imported (in `nuxeo-home-host`) with the corresponding `<link ...`.
+
+Each widget is created once, then refreshes its content every time it becomes visible (when the user goes back to the home page).
 
 > [!WARNING]
 > When you add a new widget, or want to remove a widget you don't use in your projects, think about updating both `nuxeo-home-host.html` and the `HomePageConfig_GetAvailableWidgets` Automation Script.
@@ -85,6 +89,20 @@ Typically, add it to the "elements" folder. If this folder is not in your Design
 * Create all the AutomationScript you can find in the [modeler](modeler) folder.
 * Again, if you rename a chain, rename it everywhere
 
+> [!NOTE]
+> `HomePageConfig_workflowGetStatusBarMetrics` (status bar of the "Workflows" widget) counts at most 1,000 tasks per group (on schedule/due today/past due), which is the default maximum page size of `Repository.Query`. Above that, the ratios are approximate.
+
+#### Page Provider
+
+The "Workflows" widget uses a page provider, that you must create in Modeler > Page Providers:
+
+* ID: `HomePageConfiguration_WorkflowStatus`
+* Query filter: `ecm:primaryType = 'RoutingTask' AND ecm:currentLifeCycleState = 'opened'`
+  * :warning: Delete the default filter, only use the above values (tasks are hidden in navigation, the default filter would exclude them all).
+* (Optional) Default sort: `nt:dueDate`, ascending.
+
+If you remove the "Workflows" widget, you don't need this page provider.
+
 
 ## Tuning the module once installed (or before installation/import)
 
@@ -94,7 +112,7 @@ Open the pages that use it: `nuxeo-home-page-user-config.html` and `nuxeo-home-p
 
 ### Tune the list of widgets available
 
-Just update the `HomePageConfig_GetAvailableWidgets` Automation Script accordingly. You can tune depending on the fact the user belongs to a certain group, or a list of groups, etc.
+Just update the `HomePageConfig_GetAvailableWidgets` Automation Script accordingly. You can tune depending on the fact the user belongs to a certain group, or a list of groups, etc. (`currentUser.allGroups` includes the groups inherited from parent groups, `currentUser.groups` only the direct groups).
 
 For example, you could have a "Recently Opened Legal Cases" widget available only for users of the "CaseInvestigators" and the "Legal" group. 
 
@@ -114,13 +132,16 @@ This is one of the main reasons why this module is in the Nuxeo Studio Community
 * Or testing only `dc:expired` is not enough, you also to test other fields
 * Or ...
 
-Just open nuxeo-home-expire.html find the `_getExpiredNxql` function, and tune it accordingly.
+Just open nuxeo-home-expired.html find the `_getExpiredNxql` function, and tune it accordingly.
 
 The same goes for all the provided widgets
 
+> [!NOTE]
+> The "Repository Overview" widget computes the size of the binaries by aggregating the distinct binaries (files). Above 10,000 distinct binaries, the displayed size is a lower bound (displayed with a "+"). See `MAX_DISTINCT_BINARIES` in `repository-overview-analytics-behavior.html`.
+
 ### Add a new widget
 
-The [NewWidgetExample.html](designer//Users/thibaud.arguillere/GitHub/nuxeo-sandbox/nuxeo-studio-community-cookbook/modules/nuxeo/Home Page Configuration/designer/In-Resources/nuxeo-home/nuxeo-home-widgets/NewWidgetExample.html) explains the main principles: Required `link..`, required `visible`, ...
+The [NewWidgetExample.html](designer/in-Resources/nuxeo-home/nuxeo-home-widgets/NewWidgetExample.html) explains the main principles: Required `link..`, required `visible`, ...
 
 Do not forget to also:
 
@@ -134,7 +155,4 @@ The default configuration is applied when the users never set up a new configura
 * Column 1: _Recently Edited_ and _Recently Viewed_
 * Column 2: _Tasks_ and _Favorites_
 
-If you want to change the default configuration, there are 2 places for this:
-
-* The `HomePageConfig_GetAvailableWidgets` Automation Script.
-* And the `nuxeo-home-config-behavior.html` file
+If you want to change the default configuration, update `DEFAULT_CONFIG` in the `nuxeo-home-config-behavior.html` file.

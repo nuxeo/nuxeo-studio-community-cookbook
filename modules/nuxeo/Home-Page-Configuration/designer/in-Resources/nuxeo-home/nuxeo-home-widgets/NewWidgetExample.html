@@ -36,7 +36,7 @@ First release on 2023-03-25
       is: 'CHANGE_ME', // ID of your element
       // Always import at least NuxeoHomeConfigBehavior
       behaviors: [Nuxeo.NuxeoHomeConfigBehavior],
-      // These properties are required:
+      // These properties are required (both are set by nuxeo-home-host):
       properties: {
         title: String,
         visible: {
@@ -45,12 +45,8 @@ First release on 2023-03-25
         }
       },
 
-      // Keep this method
-      ready: function() {
-        this.refresh();
-      },
-
-      // Keep this method
+      // Keep this method. nuxeo-home-host creates the widget once, then sets "visible" each time the home
+      // page is displayed or hidden => this is where the content is fetched (no need to fetch in ready()).
       _visibleChanged: function(visible) {
         if(visible) {
           this.refresh();
@@ -65,7 +61,8 @@ First release on 2023-03-25
         }
 
         // . . . here whatever needs to be searched/refreshed
-        // . . .
+        // . . . If you use nuxeo-home-search, set its query and call its search() method
+        // . . . (see nuxeo-home-expired, for example)
       },
 
       // CHANGE_ME => custom coded

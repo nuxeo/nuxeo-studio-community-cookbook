@@ -22,6 +22,7 @@ Getting a preference
 this.$.userPref.getValue();
 
 In all cases (auto or manual), you can set an observer on the preference to detect once it has been fetched.
+getValue() also returns a promise, resolved once the value has been set.
 
     = = = = = = = = = = = = = = = = = = = = = = = = = =
     IMPORTANT: GETTING A PREFERENCE THAT DOES NOT EXIST
@@ -131,21 +132,26 @@ First release on 2023-03-25
           return;
         }
         Nuxeo.nuxeoVersionChecked += 1;
-        if(!this._isAtLeastVersion(2025, 16) || !this._isAtLeastVersion(2023, 45)) {
+        if(!this._isCompatibleVersion()) {
           // WARNING with 2025.16 and 20023.45, only admins can create preferences.
           // Maybe wait for 2025.17/2023.46 for production.
           console.log("nuxeo-user-preferences element requires Nuxeo 2023.45 or 2025.16 or higher, but the server version is " + this.$.nx.client.nuxeoVersion + ". The element will always fail getting/setting a value.");
         }
       },
 
-      _isAtLeastVersion: function(major, minor) {
-        let currentVersion = this.$.nx.client.serverVersion;
-        if(currentVersion.major > major) {
-          return true; // But caller must have checked this higher version too
-        } else if(currentVersion.major === major) {
-          return currentVersion.minor >= minor;
+      // 2023.45+ in the 2023 line, 2025.16+ in the 2025 line, any later major version
+      _isCompatibleVersion: function() {
+        let currentVersion = this.$.nx.client && this.$.nx.client.serverVersion;
+        if(!currentVersion) {
+          return true; // Unknown version, don't warn
         }
-        return false;
+        if(currentVersion.major === 2023) {
+          return currentVersion.minor >= 45;
+        }
+        if(currentVersion.major === 2025) {
+          return currentVersion.minor >= 16;
+        }
+        return currentVersion.major > 2025;
       },
 
       _autoGetValue: function(auto, key) {
@@ -154,15 +160,16 @@ First release on 2023-03-25
         }
       },
 
+      // Returns a promise resolved once the value property has been set
       getValue: function() {
         if(!this.key) {
           console.warn("Cannot get user preference value without a key.");
-          return;
+          return Promise.reject(new Error("Cannot get user preference value without a key."));
         }
 
         // the NxClient restUrl is /nuxeo/api/v1/, with a final "/"
         let path = `me/preferences/${encodeURIComponent(this.key)}`;
-        this.$.nx.client.request(path)
+        return this.$.nx.client.request(path)
                         .get()
                         .then(function(response) {
                           let value = response.value;
@@ -177,7 +184,7 @@ First release on 2023-03-25
                             console.error('Error fetching user preference', error);
                           }
                           this.set('value', value);
-                        }.bind(this))
+                        }.bind(this));
       },
 
       _is404: function(resultError) {
@@ -193,10 +200,11 @@ First release on 2023-03-25
 
       },
 
+      // Returns a promise, rejected if the value could not be set
       setValue: function(value) {
         if(!this.key) {
           console.warn("Cannot set user preference value without a key.");
-          return;
+          return Promise.reject(new Error("Cannot set user preference value without a key."));
         }
         
         // the NxClient restUrl is /nuxeo/api/v1/, with a final "/"
@@ -210,6 +218,8 @@ First release on 2023-03-25
                         }.bind(this))
                         .catch(function(error) {
                           console.error('Error setting user preference', error);
+                          // Rethrow, so the caller's catch() is called
+                          throw error;
                         }.bind(this));
       },
 
@@ -228,10 +238,11 @@ First release on 2023-03-25
         return textarea.value;
       },
 
+      // Returns a promise, rejected if the preference could not be deleted
       deletePreference: function() {
         if(!this.key) {
           console.warn("Cannot delete user preference without a key.");
-          return;
+          return Promise.reject(new Error("Cannot delete user preference without a key."));
         }
         
         // the NxClient restUrl is /nuxeo/api/v1/, with a final "/"
@@ -243,6 +254,8 @@ First release on 2023-03-25
                         }.bind(this))
                         .catch(function(error) {
                           console.error('Error deleting user preference', error);
+                          // Rethrow, so the caller's catch() is called
+                          throw error;
                         }.bind(this));
       }
     });

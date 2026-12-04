@@ -21,11 +21,11 @@ First release on 2023-03-25
     <style include="nuxeo-styles nuxeo-home-style">
     </style>
     <nuxeo-home-search
+      id="homeSearch"
       title="[[i18n(title)]]"
       icon="notification:sim-card-alert"
       query="[[query]]"
       order-by="dc:expired DESC"
-      visible="[[visible]]"
       columns="dc:title,dc:modified,dc:lastContributor,dc:expired"
     ></nuxeo-home-search>
   </template>
@@ -43,10 +43,6 @@ First release on 2023-03-25
         }
       },
 
-      ready: function() {
-        this.refresh();
-      },
-
       _visibleChanged: function(visible) {
         if(visible) {
           this.refresh();
@@ -59,6 +55,8 @@ First release on 2023-03-25
           return;
         }
         this.query = this._getExpiredNxql();
+        // Needed when the query did not change (the search then runs only once)
+        this.$.homeSearch.search();
       },
 
       _getExpiredNxql: function() {

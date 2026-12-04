@@ -2,6 +2,7 @@
 nuxeo-home-host (license Apache, see nuxeo-home-page-layout.html)
 
 To avoid a gigantic dom-if for each widget, we dynamically create the widget.
+The widget is created once, then only its "visible" property is updated (it refreshes its content when visible).
 You must be very careful and change the javascript.HomePageConfig_GetAvailableWidgets automation script
 if you add new widgets: make sure to <link rel="import" href="..."> them here.
 
@@ -28,6 +29,11 @@ First release on 2023-03-25
       :host {
         display: block;
       }
+
+      /* Same as the default nuxeo-home */
+      nuxeo-card {
+        border-radius: 12px;
+      }
     </style>
 
     <nuxeo-card>
@@ -41,20 +47,29 @@ First release on 2023-03-25
       is: 'nuxeo-home-host',
       behaviors: [Nuxeo.FormatBehavior, Nuxeo.NuxeoHomeConfigBehavior],
       properties: {
-        widgetId: String,
-        visible: Boolean
+        widgetId: {
+          type: String,
+          observer: '_widgetIdChanged'
+        },
+        visible: {
+          type: Boolean,
+          observer: '_visibleChanged'
+        }
       },
 
-      observers: [
-        '_renderWidget(widgetId, visible)'
-      ],
+      // The widget is created once for a widget id. Then only "visible" is propagated, so the widget
+      // refreshes its content each time the home page becomes visible.
+      _widgetIdChanged: function(widgetId) {
+        this._renderWidget(widgetId);
+      },
 
-      _renderWidget: function(widgetId, visible) {
-        if(!widgetId || typeof visible !== "boolean") {
-          console;log("NOT READY");
-          return;
+      _visibleChanged: function(visible) {
+        if (this._widget) {
+          this._widget.visible = visible;
         }
+      },
 
+      _renderWidget: function(widgetId) {
         let container = this.$.widgetContainer;
         if (!container) {
           return;
@@ -64,19 +79,29 @@ First release on 2023-03-25
         while (container.firstChild) {
           container.removeChild(container.firstChild);
         }
+        this._widget = null;
 
-        let tagName = this.getElementNameForId(widgetId);
+        let tagName = widgetId ? this.getElementNameForId(widgetId) : null;
+        if (!tagName) {
+          return;
+        }
+        if (!customElements.get(tagName)) {
+          console.warn('Home widget ' + tagName + ' is not defined: is it imported in nuxeo-home-host.html?');
+        }
 
         let el = document.createElement(tagName);
 
         // Common properties
-        el.visible = this.visible;
         el.title = this.getWidgetTitle(widgetId);
 
         // Special cases
         this._morePropertiesIfNeeded(el, widgetId);
 
+        // Set last: when true, the widget fetches its content
+        el.visible = !!this.visible;
+
         container.appendChild(el);
+        this._widget = el;
       },
 
       _morePropertiesIfNeeded: function(el, widgetId) {

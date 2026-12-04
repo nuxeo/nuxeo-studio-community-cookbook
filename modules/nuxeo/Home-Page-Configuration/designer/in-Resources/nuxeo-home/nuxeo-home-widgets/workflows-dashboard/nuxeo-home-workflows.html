@@ -39,12 +39,10 @@ File modified so it can be used with the misc. Home Page Configuration module.
       }
     </style>
 
-    <nuxeo-connection id="nx"></nuxeo-connection>
-
     <div class="workflow-status-layout">
-      <nuxeo-card icon="nuxeo:tasks" heading="Workflows">
+      <nuxeo-card icon="nuxeo:tasks" heading="[[i18n(title)]]">
         
-        <workflow-status-bar id="wfStatusBar"></workflow-status-bar>
+        <workflow-status-bar id="wfStatusBar" visible="[[visible]]"></workflow-status-bar>
         
         <workflow-status-layout name="workflowStatus"
                                 visible="[[visible]]"
@@ -59,7 +57,9 @@ File modified so it can be used with the misc. Home Page Configuration module.
       is: 'nuxeo-home-workflows',
       behaviors: [Nuxeo.NuxeoHomeConfigBehavior],
       properties: {
-        // Handled by workflow-status-layout
+        // Set by nuxeo-home-host (translation key)
+        title: String,
+        // Handled by workflow-status-bar and workflow-status-layout
         visible: Boolean,
         _parentWidget: {
           type: String,

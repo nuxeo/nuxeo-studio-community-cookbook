@@ -44,6 +44,7 @@ First release on 2023-03-25
                    value="{{inputTerm}}"
                    on-keyup="_onKeyUp"></nuxeo-input>
       <nuxeo-home-search
+        id="homeSearch"
         title="[[i18n(title)]]"
         query="[[query]]"
         order-by="dc:modified DESC"
@@ -58,26 +59,30 @@ First release on 2023-03-25
       properties: {
         inputTerm: String,
         term: String,
+        // Empty => no search until the user enters a term
         query: {
           type: String,
-          value: "SELECT * FROM Document WHERE ecm:uuid = 'abc' "
+          value: ''
         },
         title: String
       },
 
-      ready:function() {
-        // Nothing special
-      },
-
       _buildQuery: function(term) {
-          this.query = `SELECT * FROM Document WHERE ecm:fulltext = '${term}' `;
+        // Escape the term, so a quote (l'été) does not break the query
+        this.query = `SELECT * FROM Document WHERE ecm:fulltext = '${this.escapeNxqlString(term)}' `;
+        // Needed when the query did not change (the search then runs only once)
+        this.$.homeSearch.search();
       },
 
       _onKeyUp: function(e) {
         var key = e && e.key;
         var keyCode = e && (e.keyCode || e.which);
         if (key === 'Enter' || key === 'Return' || keyCode === 13) {
-          this.term = this.inputTerm;
+          let term = (this.inputTerm || '').trim();
+          if (!term) {
+            return;
+          }
+          this.term = term;
           this._buildQuery(this.term);
         }
       },

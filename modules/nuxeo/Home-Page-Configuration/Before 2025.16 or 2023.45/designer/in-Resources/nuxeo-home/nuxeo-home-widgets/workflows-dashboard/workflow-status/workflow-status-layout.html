@@ -3,8 +3,67 @@
 
      File modified so it can be used with the misc. Home Page Configuration module.
      (add the behavior, add the parentWidget property, styles, ...)
+
+     Requires the HomePageConfiguration_WorkflowStatus page provider (see the README).
 -->
 <link rel="import" href="../../nuxeo-home-style.html">
+
+<!-- Title of the workflow of a task. One element per row, so each row has its own value.
+     Titles are cached (workflow id => title), so a workflow is fetched only once. -->
+<dom-module id="workflow-status-workflow-title">
+  <template>
+    <nuxeo-document id="workflowDoc" schemas="dublincore"></nuxeo-document>
+    <span>[[i18n(_title)]]</span>
+  </template>
+
+  <script>
+    Nuxeo.WorkflowStatusTitles = Nuxeo.WorkflowStatusTitles || {};
+
+    Polymer({
+      is: 'workflow-status-workflow-title',
+      behaviors: [Nuxeo.I18nBehavior],
+      properties: {
+        workflowId: {
+          type: String,
+          observer: '_workflowIdChanged'
+        },
+        _title: {
+          type: String,
+          value: ''
+        }
+      },
+
+      _workflowIdChanged: function (workflowId) {
+        this._title = '';
+        if (!workflowId) {
+          return;
+        }
+        var cache = Nuxeo.WorkflowStatusTitles;
+        if (!cache[workflowId]) {
+          this.$.workflowDoc.docId = workflowId;
+          cache[workflowId] = this.$.workflowDoc
+                                  .get()
+                                  .then(function (doc) {
+                                    return (doc && doc.title) || '';
+                                  })
+                                  .catch(function (error) {
+                                    // Not cached, so it is fetched again next time
+                                    delete cache[workflowId];
+                                    console.warn('Unable to fetch workflow ' + workflowId, error);
+                                    return '';
+                                  });
+        }
+        cache[workflowId].then(function (title) {
+          // The row may display another task now
+          if (this.workflowId === workflowId) {
+            this._title = title;
+          }
+        }.bind(this));
+      }
+    });
+  </script>
+</dom-module>
+
 <dom-module id="workflow-status-layout">
   <template>
     <style include="iron-flex iron-flex-alignment nuxeo-styles nuxeo-home-style">
@@ -38,32 +97,31 @@
         </template>
       </nuxeo-data-table-column>
 
-      <nuxeo-data-table-column name="Workflow" field="nt:processId" width="150px" flex="70">
+      <nuxeo-data-table-column name="[[i18n('home.ui.workflows.workflow')]]" field="nt:processId" width="150px" flex="70">
         <template>
-          <nuxeo-document auto="true" response="{{workflow}}" doc-id="[[item.properties.nt:processId]]"></nuxeo-document>
-          <span>[[i18n(workflow.title)]], [[i18n(item.properties.nt:name)]]</span>
+          <span><workflow-status-workflow-title workflow-id="[[item.properties.nt:processId]]"></workflow-status-workflow-title>, [[i18n(item.properties.nt:name)]]</span>
         </template>
       </nuxeo-data-table-column> 
 
-      <nuxeo-data-table-column name="Task" field="nt:name" sort-by="nt:name" hidden>
+      <nuxeo-data-table-column name="[[i18n('home.ui.workflows.task')]]" field="nt:name" sort-by="nt:name" hidden>
         <template>
           [[i18n(item.properties.nt:name)]]
         </template>
       </nuxeo-data-table-column>
 
-      <nuxeo-data-table-column name="Target" field="nt:targetDocumentsIds" flex="75">
+      <nuxeo-data-table-column name="[[i18n('home.ui.workflows.target')]]" field="nt:targetDocumentsIds" flex="75">
         <template>
-          <nuxeo-document-suggestion value="{{_getTaskTarget(item)}}" readonly></nuxeo-document-suggestion>
+          <nuxeo-document-suggestion value="[[_getTaskTarget(item)]]" readonly></nuxeo-document-suggestion>
         </template>
       </nuxeo-data-table-column>
 
-      <nuxeo-data-table-column name="Assignee(s)" flex="75">
+      <nuxeo-data-table-column name="[[i18n('home.ui.workflows.assignees')]]" flex="75">
         <template>
           [[_getTaskAssignee(item)]]
         </template>
       </nuxeo-data-table-column>
 
-      <nuxeo-data-table-column name="Due" field="nt:dueDate" sort-by="nt:dueDate" flex="8" hidden>
+      <nuxeo-data-table-column name="[[i18n('home.ui.workflows.due')]]" field="nt:dueDate" sort-by="nt:dueDate" flex="8" hidden>
         <template>
           [[formatDate(item.properties.nt:dueDate)]]
         </template>
@@ -91,21 +149,19 @@
         }
       },
 
+      // The tasks are fetched each time the widget becomes visible
       _visibleChanged: function (visible) {
         if (visible) {
           this._refresh();
         }
       },
 
-      ready: function () {
-        this._refresh();
-      },
-
       _refresh: function () {
         // isDisplayed() => See NuxeoHomeConfigBehavior
-        if(this.parentWidget && this.isDisplayed(this.parentWidget)) {
-          this.$.tasksTable.fetch();
+        if (this.parentWidget && !this.isDisplayed(this.parentWidget)) {
+          return;
         }
+        this.$.tasksTable.fetch();
       },
 
       _getTaskTarget: function (item) {

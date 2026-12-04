@@ -67,10 +67,7 @@ modified to handle visibility, title, avoid useless refresh, etc.
         }
       },
 
-      ready: function() {
-        this._refresh();
-      },
-      
+      // The content is fetched each time the widget becomes visible
       _visibleChanged(visible) {
         if (visible) {
           this._refresh();

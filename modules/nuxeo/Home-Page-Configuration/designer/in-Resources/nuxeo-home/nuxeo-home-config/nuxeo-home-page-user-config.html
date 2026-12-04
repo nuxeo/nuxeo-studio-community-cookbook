@@ -7,8 +7,9 @@ It is a bit complex and some parts may look overkill, but simplification is not 
 limit the duplication of the dom elements (that are basically the same for each column), but Polymer 2
 is less easy to work with when it comes to dynamic dom generation, and the code would be even more complex.
 
-When the user hits "Save", the config is sent (via an operation) then an event is raised, so the parent element
-can update its display.
+The caller passes the configuration currently displayed to open(config).
+When the user hits "Save", the config is saved (as the "HomePageConfiguration" user preference) then an event
+is raised, so the parent element can update its display.
 
 --
 First release on 2023-03-25
@@ -163,7 +164,8 @@ First release on 2023-03-25
       }
     </style>
 
-    <nuxeo-user-preferences id="userPref" key="HomePageConfiguration" value="{{configPrefValue}}" ></nuxeo-user-preferences>
+    <!-- Used to save the configuration. The current one is passed to open() -->
+    <nuxeo-user-preferences id="userPref" key="HomePageConfiguration"></nuxeo-user-preferences>
 
     <paper-dialog id="dialog" with-backdrop>
       <h2>[[i18n('home.ui.customize')]]</h2>
@@ -238,10 +240,6 @@ First release on 2023-03-25
       behaviors: [Nuxeo.FormatBehavior, Nuxeo.NuxeoHomeConfigBehavior],
       properties: {
         config:Object,
-        configPrefValue: {
-          type: String,
-          observer: '_configPrefValueChanged'
-        },
         column1Widgets: {
           type: Array,
           value: function () {
@@ -259,24 +257,14 @@ First release on 2023-03-25
           value: function () {
             return [];
           }
-        },
-        user: Object
+        }
       },
 
-      _configPrefValueChanged: function(newValue) {
-        if(!newValue || newValue === "NOT_FOUND") {
-          this.config = this.getDefaultConfig();
-        } else {
-          let parsed = JSON.parse(newValue);
-          this.config = this.normalizeConfig(parsed);
-        }
-        
+      // Opens the dialog, starting from the configuration currently displayed (or the default one)
+      open: function(config) {
+        this.config = this.normalizeConfig(config || this.getDefaultConfig());
         this._syncListsFromConfig();
         this.$.dialog.open();
-      },
-
-      open: function() {
-        this.$.userPref.getValue(); // Sets configPrefValue => _configPrefValueChanged
       },
 
       _syncListsFromConfig: function() {
@@ -404,7 +392,16 @@ First release on 2023-03-25
           return;
         }
 
-        var payload = JSON.parse(payloadRaw);
+        var payload;
+        try {
+          payload = JSON.parse(payloadRaw);
+        } catch (e) {
+          // Not one of our widgets (text dropped from elsewhere, for example)
+          return;
+        }
+        if (!payload || !payload.widgetId) {
+          return;
+        }
         if (!destination) {
           var target = clueList || event.target.closest('.list') || event.currentTarget;
           var dropTarget = clueItem || event.target.closest('.item');

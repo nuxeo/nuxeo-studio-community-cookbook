@@ -3,6 +3,10 @@ nuxeo-home-tasks (license Apache, see nuxeo-home-page-layout.html)
 
 Centralize task-related widgets for the nuxeo-home dashboard. This comes almost directly from nuxeo-home original code,
 modified to handle visibility, title, avoid useless refresh, etc.
+
+--
+First release on 2023-03-25
+@author Thibaud Arguillere
 -->
 <link rel="import" href="../nuxeo-home-config/nuxeo-home-config-behavior.html">
 <link rel="import" href="nuxeo-home-style.html">
@@ -24,31 +28,6 @@ modified to handle visibility, title, avoid useless refresh, etc.
       }
 
       .taskDoc .doc-title,
-      .date {
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        max-width: 85%;
-        overflow: hidden;
-      }
-
-      .date {
-        color: var(--nuxeo-warn-text);
-      }
-
-      .task-box {
-        line-height: 155%;
-      }
-
-      .task-box + .task-box {
-        border-top: 1px solid var(--divider-color);
-      }
-
-      .task-due-date {
-        opacity: 0.5;
-        margin-right: 0.5rem;
-      }
-
-      .taskDoc .taskdoc-title,
       .date {
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -109,7 +88,7 @@ modified to handle visibility, title, avoid useless refresh, etc.
                 <span class="task-name">[[i18n(task.name)]]</span>
               </div>
               <div class="taskDoc horizontal">
-                <span class="doc-title">Document : [[task.targetDocumentIds.0.title]]</span>
+                <span class="doc-title">[[i18n('home.ui.tasks.document')]] [[task.targetDocumentIds.0.title]]</span>
               </div>
               <div class="horizontal">
                 <span class="task-due-date">[[i18n('tasksList.dueDate')]]</span>
@@ -149,10 +128,7 @@ modified to handle visibility, title, avoid useless refresh, etc.
         }
       },
 
-      ready: function() {
-        this._refresh();
-      },
-      
+      // The content is fetched each time the widget becomes visible
       _visibleChanged(visible) {
         if (visible) {
           this._refresh();
@@ -169,21 +145,6 @@ modified to handle visibility, title, avoid useless refresh, etc.
           };
           this.$.tasksList.fetch();
         });
-      },
-
-      _navigate(e) {
-        let detail;
-        if (e.detail.item) {
-          detail = {
-            doc: e.detail.item,
-          };
-          this.navigateTo(detail.doc);
-        } else {
-          detail = {
-            doc: e.model.item,
-          };
-        }
-        this.fire('navigate', detail);
       }
     });
   </script>

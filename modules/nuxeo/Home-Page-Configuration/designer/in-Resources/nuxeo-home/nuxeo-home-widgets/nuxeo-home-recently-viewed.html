@@ -61,15 +61,14 @@ modified to handle visibility, avoid useless refresh, etc.
 
         _recentDocuments: {
           type: Array,
-          value: [],
+          value: function() {
+            return [];
+          },
           observer: '_recentDocumentsChanged',
         }
       },
 
-      ready: function() {
-        this._refresh();
-      },
-      
+      // The content is fetched each time the widget becomes visible
       _visibleChanged(visible) {
         if (visible) {
           this._refresh();

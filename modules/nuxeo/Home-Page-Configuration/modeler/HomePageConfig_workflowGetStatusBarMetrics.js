@@ -1,56 +1,46 @@
-/* Original source; NUxeo Studio Community Cookbook
+/* Original source: Nuxeo Studio Community Cookbook
    https://github.com/nuxeo/nuxeo-studio-community-cookbook/tree/master/modules/nuxeo/workflow-status
-   
+
+   Returns, as a JSON string, the ratio of opened tasks that are:
+   * On schedule: due after today
+   * Due: due today
+   * Past due: due before today
+   (same groups as the icons of workflow-status-widget). Tasks without a due date are ignored, so the
+   3 ratios add up to 1 (or are all 0 when there is no task).
+
+   Limitation: Repository.Query returns at most 1,000 documents (nuxeo.pageprovider.default-max-page-size).
+   Above 1,000 tasks in a group, the ratios are approximate.
+
    You can let input/output as void
 */
-// // Turn log messages on or off globally.
-var loggingEnabled = true;
-
 function run(input, params) {
-  var genericQuery = "SELECT * FROM RoutingTask WHERE ecm:currentLifeCycleState = 'opened'";
-  var dateFilterPrefix = " AND nt:dueDate";
+  var baseQuery = "SELECT * FROM RoutingTask WHERE ecm:currentLifeCycleState = 'opened' AND nt:dueDate";
+  var today = CurrentDate.format("yyyy-MM-dd");
+  var tomorrow = CurrentDate.days(1).format("yyyy-MM-dd");
 
-  var query_totalTasks = genericQuery;
+  var tasksOnSchedule = countTasks(baseQuery + " >= DATE '" + tomorrow + "'");
+  var tasksDue = countTasks(baseQuery + " >= DATE '" + today + "' AND nt:dueDate < DATE '" + tomorrow + "'");
+  var tasksPastDue = countTasks(baseQuery + " < DATE '" + today + "'");
+  var total = tasksOnSchedule + tasksDue + tasksPastDue;
 
-  var allTasks = Repository.Query(
-    input, {
-      'query': query_totalTasks
-    }
-  );
+  // No opened task with a due date: avoid a division by zero
+  if (total === 0) {
+    return JSON.stringify({
+      "tasksOnSchedule": 0,
+      "tasksDue": 0,
+      "tasksPastDue": 0
+    });
+  }
 
-  var query_tasksOnSchedule = genericQuery + dateFilterPrefix + " > DATE '" + CurrentDate.days(1).format("yyyy-MM-dd")+ "'";
-  var query_tasksDue = genericQuery + dateFilterPrefix + " BETWEEN DATE '" + CurrentDate.format("yyyy-MM-dd") + "' AND DATE '" + CurrentDate.days(1).format("yyyy-MM-dd") + "'";
-  var query_tasksPastDue = genericQuery + dateFilterPrefix + " < DATE '" + CurrentDate.format("yyyy-MM-dd")+ "'";
-
-  var tasksOnSchedule = Repository.Query(
-    input, {
-      'query': query_tasksOnSchedule
-    }
-  );
-  var tasksDue = Repository.Query(
-    input, {
-      'query': query_tasksDue
-    }
-  );
-  var tasksPastDue = Repository.Query(
-    input, {
-      'query': query_tasksPastDue
-    }
-  );
-
-  var results = {
-    "tasksOnSchedule": tasksOnSchedule.length / allTasks.length,
-    "tasksDue": tasksDue.length / allTasks.length,
-    "tasksPastDue": tasksPastDue.length / allTasks.length
-  };
-
-  results = JSON.stringify(results);
-
-  return results;
-
+  return JSON.stringify({
+    "tasksOnSchedule": tasksOnSchedule / total,
+    "tasksDue": tasksDue / total,
+    "tasksPastDue": tasksPastDue / total
+  });
 }
 
-function logHelper(message) {
-  if (loggingEnabled)
-    Console.warn(message);
+function countTasks(nxql) {
+  return Repository.Query(null, {
+    'query': nxql
+  }).length;
 }

@@ -23,7 +23,7 @@ function run(input, params) {
     },
     {
       id: "recentlyCreated",
-      title: "home.ui.latestCreated", // Recently Created'
+      title: "home.ui.latestCreated", // Recently Created
       description: "home.ui.latestCreated.prompt", // The 15 most recently created documents.
       widgetName: "nuxeo-home-recently-created"
     },
@@ -65,7 +65,7 @@ function run(input, params) {
     },
     {
       id: "expired",
-      title: "home.ui.expired", // Expired'
+      title: "home.ui.expired", // Expired
       description: "home.ui.expired.prompt", // Expired assets/documents.
       widgetName: "nuxeo-home-expired"
     }
@@ -74,10 +74,11 @@ function run(input, params) {
   // ========================================
   // Widgets for administrators
   // ========================================
-  if(currentUser.groups.indexOf("administrators") > -1) {
+  // allGroups includes the groups inherited from parent groups (groups = direct groups only)
+  if(currentUser.allGroups.indexOf("administrators") > -1) {
     availableWidgets.push({
       id: "workflows",
-      title: "home.ui.workflows", // Workflows'
+      title: "home.ui.workflows", // Workflows
       description: "home.ui.workflows.prompt", // Workflow dashboard.
       widgetName: "nuxeo-home-workflows"
     });

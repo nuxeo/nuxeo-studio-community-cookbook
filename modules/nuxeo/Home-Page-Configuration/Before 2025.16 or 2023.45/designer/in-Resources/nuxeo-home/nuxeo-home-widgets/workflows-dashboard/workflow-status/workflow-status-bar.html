@@ -52,7 +52,7 @@
       }
     </style>
 
-    <nuxeo-operation auto="true" op="javascript.HomePageConfig_workflowGetStatusBarMetrics" response="{{_statusBarMetrics}}"></nuxeo-operation>
+    <nuxeo-operation id="metricsOp" op="javascript.HomePageConfig_workflowGetStatusBarMetrics"></nuxeo-operation>
 
     <div class="status-bar-container">
       <div class="status-bar">
@@ -71,19 +71,49 @@
       behaviors: [Nuxeo.LayoutBehavior],
 
       properties: {
-        _statusBarMetrics: {
-          type: Object,
-          observer: "_statusBarMetricsUpdated"
+        visible: {
+          type: Boolean,
+          observer: '_visibleChanged'
         }
       },
 
-      _statusBarMetricsUpdated: function () {
-        if (this._statusBarMetrics) {
-          var statusBarMetrics = JSON.parse(this._statusBarMetrics.value);
-          this.updateStyles({"--due-flex-grow": statusBarMetrics.tasksDue});
-          this.updateStyles({"--on-schedule-flex-grow": statusBarMetrics.tasksOnSchedule});
-          this.updateStyles({"--past-due-flex-grow": statusBarMetrics.tasksPastDue});
+      // The metrics are fetched each time the widget becomes visible
+      _visibleChanged: function (visible) {
+        if (visible) {
+          this.refresh();
         }
+      },
+
+      refresh: function () {
+        this.$.metricsOp
+            .execute()
+            .then(function (response) {
+              this._updateBar(response);
+            }.bind(this))
+            .catch(function (error) {
+              console.error('Unable to get the workflow status metrics', error);
+            });
+      },
+
+      // The script returns a JSON string => {"entity-type": "string", "value": "{...}"}
+      _updateBar: function (response) {
+        var metrics = response;
+        if (response && typeof response.value === 'string') {
+          try {
+            metrics = JSON.parse(response.value);
+          } catch (e) {
+            console.error('Invalid workflow status metrics', response.value);
+            return;
+          }
+        }
+        if (!metrics) {
+          return;
+        }
+        this.updateStyles({
+          '--on-schedule-flex-grow': String(metrics.tasksOnSchedule || 0),
+          '--due-flex-grow': String(metrics.tasksDue || 0),
+          '--past-due-flex-grow': String(metrics.tasksPastDue || 0)
+        });
       }
     });
   </script>

@@ -27,12 +27,12 @@ Notice: It is very important to propagate the visible attribute to the widgets,
 
 nuxeo-home-page-layout expects 2 operations:
   * One to get the list of available widgets for the current user
-  * One to get the configuration for the current user
+  * One to get the configuration for the current user. The default configuration is used when it fails
+    (or when the configuration is invalid).
     (The order of the calls is important)
 
   It then just dom-repeat a nuxeo-home-host for each widget.
 
---
 First release on 2023-03-25
 @author Thibaud Arguillere
 -->
@@ -47,20 +47,31 @@ First release on 2023-03-25
       }
 
       .pageHeader {
+        @apply --hyland-section-header;
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 12px;
       }
 
-      .pageTitle {
+      .pageTitle,
+      .pageActions {
         display: inline-flex;
         align-items: center;
         gap: 8px;
       }
 
+      .pageActions {
+        gap: 16px;
+      }
+
       paper-button {
         text-transform: none;
+      }
+
+      /* Same as the default nuxeo-home when the Hyland branding is enabled (rebrand attribute) */
+      :host([rebrand]) .dashboard {
+        background-color: var(--hyland-page-surface-background, var(--nuxeo-app-content-background));
       }
 
       .grid {
@@ -96,7 +107,20 @@ First release on 2023-03-25
           <nuxeo-repositories></nuxeo-repositories>
           <span>[[i18n('home.dashboard')]]</span>
         </div>
-        <paper-button raised on-click="_openConfig">[[i18n('home.ui.customize')]]</paper-button>
+        <div class="pageActions">
+          <template is="dom-if" if="[[rebrand]]">
+            <template is="dom-if" if="[[_wordmarkLogoUrl]]">
+              <img src="[[_wordmarkLogoUrl]]"
+                   alt="[[i18n('app.brandedProductName')]]"
+                   width="110"
+                   height="20"
+                   hidden$="[[_wordmarkHidden]]"
+                   on-error="_onWordmarkError"
+                   on-load="_onWordmarkLoad">
+            </template>
+          </template>
+          <paper-button raised on-click="_openConfig">[[i18n('home.ui.customize')]]</paper-button>
+        </div>
       </div>
 
       <!-- Example of banner displayed at the top of the dashboard
@@ -143,23 +167,33 @@ First release on 2023-03-25
       properties: {
         config: Object,
         hasWidgets: Boolean,
-        visible: Boolean
+        visible: Boolean,
+        _wordmarkLogoUrl: String,
+        _wordmarkHidden: {
+          type: Boolean,
+          value: false
+        }
+      },
+
+      ready: function() {
+        this._wordmarkLogoUrl = this._getWordmarkLogo();
       },
 
       // Getting available widgets _then_ fetching config must be done once only.
       attached: function() {
+        if (this._initialized) {
+          return;
+        }
+        this._initialized = true;
         this.$.getAvailableWidgetsOp
               .execute()
               .then(function(response) {
-
                 let widgets = response;
-                if(!Array.isArray(response) && response.details && Array.isArray(response.details.entries)) {
+                if(!Array.isArray(response) && response && response.details && Array.isArray(response.details.entries)) {
                   widgets = response.details.entries;
                 }
-                if (widgets) {
-                  // From NuxeoHomeConfigBehavior
-                  this.setAvailableWidgets(widgets);
-                }
+                // From NuxeoHomeConfigBehavior
+                this.setAvailableWidgets(widgets);
               }.bind(this))
               .catch(function onError(err) {
                 console.error("Unable to fetch available widgets for home page, using empty list", err);
@@ -170,42 +204,54 @@ First release on 2023-03-25
               }.bind(this));
       },
 
-      _newJsonConfigAvailable(jsonConfig) {
-        // setDisplayedWidgets must be called _before_ normalizeConfig
-        this.setDisplayedWidgets(jsonConfig);
-        this.config = this.normalizeConfig(jsonConfig);
-        this.hasWidgets = this.hasWidgetsToDisplay(this.config);
+      _applyConfig: function(config) {
+        let normalized = this.normalizeConfig(config);
+        // Must be set _before_ this.config: the widgets created by the dom-repeat check they are displayed
+        this.setDisplayedWidgets(normalized);
+        this.config = normalized;
+        this.hasWidgets = this.hasWidgetsToDisplay(normalized);
       },
 
       refresh: function() {
         this.$.getConfigOp
               .execute()
               .then(function onConfig(rawConfig) {
-                var parsed = rawConfig;
-                if (typeof rawConfig === 'string') {
-                  parsed = JSON.parse(rawConfig);
-                }
-                this._newJsonConfigAvailable(parsed);
+                // An invalid value => default configuration
+                this._applyConfig(this.parseConfig(rawConfig));
               }.bind(this))
               .catch(function onError(err) {
                 console.error("Unable to fetch home page configuration, using default", err);
-                this.config = this.getDefaultConfig();
-                this.hasWidgets = this.hasWidgetsToDisplay(this.config);
+                this._applyConfig(this.getDefaultConfig());
               }.bind(this));
       },
 
       _openConfig: function() {
-        this.$.configDialog.open();
+        // The dialog starts from the configuration currently displayed
+        this.$.configDialog.open(this.config);
       },
 
       _onConfigSaved: function(event) {
         var updated = event.detail && event.detail.config;
         if (updated) {
-           this._newJsonConfigAvailable(updated);
+          this._applyConfig(updated);
           return;
         }
         this.refresh();
       },
+
+      // Same as the default nuxeo-home: wordmark logo of the current theme, if any
+      _getWordmarkLogo: function() {
+        const getValidTheme = Nuxeo.UI && Nuxeo.UI.getValidTheme;
+        return getValidTheme ? `themes/${getValidTheme()}/hyland-wordmark.svg` : '';
+      },
+
+      _onWordmarkError: function() {
+        this._wordmarkHidden = true;
+      },
+
+      _onWordmarkLoad: function() {
+        this._wordmarkHidden = false;
+      }
     });
   </script>
 </dom-module>

@@ -223,8 +223,13 @@ First release on 2023-03-25
     <!-- ============================= Display Data ============================= -->
     <nuxeo-card icon="icons:dashboard" heading="[[i18n(title)]]">
       <div class="headerLine">
-        <label>For documents: [[_formatStringList(_documentTypeFilter)]]</label>
-        <label class="smallerText">(*) Size of binaries</label>
+        <label>[[i18n('home.ui.repositoryOverview.forDocuments')]] [[_formatStringList(_documentTypeFilter)]]</label>
+        <label class="smallerText">
+          [[i18n('home.ui.repositoryOverview.binariesSizeNote')]]
+          <template is="dom-if" if="[[_isSizePartial(totalBinariesSizePartial, liveBinariesSizePartial)]]">
+            [[i18n('home.ui.repositoryOverview.binariesSizeLowerBound')]]
+          </template>
+        </label>
       </div>
       <div class="container">
         <div class="layout horizontal">
@@ -233,13 +238,13 @@ First release on 2023-03-25
               <table id="tablenumbers">
                 <thead>
                   <tr>
-                    <th>Total Count</th>
-                    <th>Live</th>
-                    <th>Versions</th>
-                    <th class="rightBorder">Proxies</th>
-                    <th>Total Size<span class="sup">*</span></th>
-                    <th class="rightBorder">Live Docs Size<span class="sup">*</span></th>
-                    <th>Opened Tasks</th>
+                    <th>[[i18n('home.ui.repositoryOverview.totalCount')]]</th>
+                    <th>[[i18n('home.ui.repositoryOverview.live')]]</th>
+                    <th>[[i18n('home.ui.repositoryOverview.versions')]]</th>
+                    <th class="rightBorder">[[i18n('home.ui.repositoryOverview.proxies')]]</th>
+                    <th>[[i18n('home.ui.repositoryOverview.totalSize')]]<span class="sup">*</span></th>
+                    <th class="rightBorder">[[i18n('home.ui.repositoryOverview.liveSize')]]<span class="sup">*</span></th>
+                    <th>[[i18n('home.ui.repositoryOverview.openedTasks')]]</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -248,8 +253,8 @@ First release on 2023-03-25
                     <td>[[_formatNumber(liveDocsCount)]]</td>
                     <td>[[_formatNumber(versionsCount)]]</td>
                     <td class="rightBorder">[[_formatNumber(proxiesCount)]]</td>
-                    <td>[[formatSize(totalBinariesSize)]]</td>
-                    <td class="rightBorder">[[formatSize(liveBinariesSize)]]</td>
+                    <td>[[_formatBinariesSize(totalBinariesSize, totalBinariesSizePartial)]]</td>
+                    <td class="rightBorder">[[_formatBinariesSize(liveBinariesSize, liveBinariesSizePartial)]]</td>
                     <td>[[_formatNumber(totalTasks)]]</td>
                   </tr>
                 </tbody>
@@ -288,20 +293,24 @@ First release on 2023-03-25
           type: Boolean,
           observer: "_visibleChanged"
         },
-        refreshingCount: {
-          type: Number,
-          value: 0
-        },
 
         // Specific analytics
         _documentTypeFilter: {
           type: String,
           value: 'File,Picture,Video,Audio'
-        }
-      },
+        },
 
-      _getThisName: function() {
-        return this.is;
+        totalBinariesSize: Number,
+        liveBinariesSize: Number,
+        // true when there are more distinct binaries than MAX_DISTINCT_BINARIES => the size is a lower bound
+        totalBinariesSizePartial: {
+          type: Boolean,
+          value: false
+        },
+        liveBinariesSizePartial: {
+          type: Boolean,
+          value: false
+        }
       },
 
       _formatNumber: function(value) {
@@ -315,26 +324,18 @@ First release on 2023-03-25
         return num.toLocaleString();
       },
 
-      _formatStringList(list) {
-        if (!list) {
-          return ''; 
+      _formatBinariesSize: function(size, partial) {
+        if (size === null || size === undefined) {
+          return '';
         }
-
-        if(Array.isArray(list)) {
-          return list.join(', ');
-        }
-
-        return list.split(',')
-                    .map(s => s.trim())
-                    .filter(s => s !== '')
-                    .join(', ');
+        return this.formatSize(size) + (partial ? ' +' : '');
       },
 
-      ready: function() {
-        this.title = this.getWidgetTitle(this.is);
-        this.refresh();
+      _isSizePartial: function(totalPartial, livePartial) {
+        return !!(totalPartial || livePartial);
       },
 
+      // The content is fetched each time the widget becomes visible
       _visibleChanged: function(visible) {
         if(visible) {
           this.refresh();
@@ -343,22 +344,34 @@ First release on 2023-03-25
       
       refresh: function() {
         // See NuxeoHomeConfigBehavior
-        if(!this.isDisplayed(this.is)) {
+        if(!this.isDisplayed(this.is) || this._refreshing) {
           return;
         }
+        this._refreshing = true;
 
-        if(this.refreshingCount == 2) {
-          return;
+        // The nuxeo-repository-data elements fetch their data when created => only fetch again on next refreshes
+        let dataFetches = [];
+        if (this._refreshedOnce) {
+          dataFetches = Array.from(this.shadowRoot.querySelectorAll('nuxeo-repository-data'))
+                             .map(function(element) {
+                               return element.fetch();
+                             });
         }
-        this.refreshingCount = 2;
-        this._fetchAssetTotalSize();
-        this._fetchLiveAssetTotalSize();
+        this._refreshedOnce = true;
+
+        Promise.all([this._fetchAssetTotalSize(), this._fetchLiveAssetTotalSize()].concat(dataFetches))
+               .catch(function(error) {
+                 console.error('Unable to refresh the repository overview', error);
+               })
+               .finally(function() {
+                 this._refreshing = false;
+               }.bind(this));
       },
       
-      _fetch: function(body,success) {
+      _fetch: function(body) {
         let url = [this.$.nx.client._baseURL, 'site/es', this.index, '_search'].join('/');
         url = url.replace(/(^\/+)|([^:])\/\/+/g, '$2/');
-        url += `?filter_path=aggregations.total_size`;
+        url += '?filter_path=' + encodeURIComponent(this.getBinariesSizeFilterPath());
 
         const options = {
           method: 'POST',
@@ -368,19 +381,17 @@ First release on 2023-03-25
         };
         return this.$.nx.request().then(function(request) {
           return request.execute(options);
-        }).then(success).catch(function(error){
-          //this._handleError.bind(this))
         });
       },
       
       _fetchAssetTotalSize: function() {
         var body = this.getBinariesSizeQueryTemplate(this._documentTypeFilter);
-        this._fetch(body,function(response){
-          this.totalBinariesSize = response.aggregations.total_size.value;
-          this.refreshingCount -= 1;
+        return this._fetch(body).then(function(response) {
+          let size = this.sumBinariesSize(response);
+          this.totalBinariesSize = size.total;
+          this.totalBinariesSizePartial = size.partial;
         }.bind(this));
       },
-      
 
       _fetchLiveAssetTotalSize: function() {
         var body = this.getBinariesSizeQueryTemplate(this._documentTypeFilter);
@@ -389,10 +400,11 @@ First release on 2023-03-25
             "ecm:isVersion": false
           }
         });
-        
-        this._fetch(body,function(response){
-          this.liveBinariesSize = response.aggregations.total_size.value;
-          this.refreshingCount -= 1;
+
+        return this._fetch(body).then(function(response) {
+          let size = this.sumBinariesSize(response);
+          this.liveBinariesSize = size.total;
+          this.liveBinariesSizePartial = size.partial;
         }.bind(this));
       },
 
@@ -412,7 +424,7 @@ First release on 2023-03-25
         return {
           labels: labels,
           datasets: [{
-            label: 'Created/day (last 2 weeks)',
+            label: this.i18n('home.ui.repositoryOverview.createdPerDay'),
             data: series,
             fill: false,
             borderColor: color,
@@ -421,7 +433,7 @@ First release on 2023-03-25
             pointRadius: 2
           }]
         };
-      },
+      }
 
     });
   </script>

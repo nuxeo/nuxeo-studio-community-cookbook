@@ -23,17 +23,17 @@
 
     <template is="dom-if" if="[[_isOnSchedule(document.properties.nt:dueDate)]]">
       <iron-icon id="status-green" class="status-green" icon="icons:check-circle"></iron-icon>
-      <paper-tooltip for="status-green">On Schedule</paper-tooltip>
+      <paper-tooltip for="status-green">[[i18n('home.ui.workflows.onSchedule')]]</paper-tooltip>
     </template>
 
     <template is="dom-if" if="[[_isDue(document.properties.nt:dueDate)]]">
       <iron-icon id="status-orange" class="status-orange" icon="icons:remove-circle"></iron-icon>
-      <paper-tooltip for="status-orange">Due Today</paper-tooltip>
+      <paper-tooltip for="status-orange">[[i18n('home.ui.workflows.dueToday')]]</paper-tooltip>
     </template>
 
     <template is="dom-if" if="[[_isOverdue(document.properties.nt:dueDate)]]">
       <iron-icon id="status-red" class="status-red" icon="icons:error"></iron-icon>
-      <paper-tooltip for="status-red">Overdue</paper-tooltip>
+      <paper-tooltip for="status-red">[[i18n('home.ui.workflows.overdue')]]</paper-tooltip>
     </template>
 
   </template>

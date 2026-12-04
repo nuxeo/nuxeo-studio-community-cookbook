@@ -2,8 +2,8 @@
 nuxeo-home-recently-created (license Apache, see nuxeo-home-page-layout.html)
 
 Displays the documents recently created.
-Idea of centralising code: we could make nuxeo-home-search lmore configurable in terms of columns to display,
-and then use it for recently created, expired, ...
+Idea of centralising code: we could make nuxeo-home-search more configurable in terms of columns to display,
+and then use it for recently created, expired, ... 
 
 --
 First release on 2023-03-25
@@ -17,11 +17,11 @@ First release on 2023-03-25
     </style>
 
     <nuxeo-home-search
+      id="homeSearch"
       title="[[i18n(title)]]"
       icon="icons:add"
       query="[[query]]"
       order-by="dc:created DESC"
-      visible="[[visible]]"
       columns="dc:title,dc:created,dc:creator"
     ></nuxeo-home-search>
     
@@ -40,10 +40,6 @@ First release on 2023-03-25
         }
       },
 
-      ready: function() {
-        this.refresh();
-      },
-
       _visibleChanged: function(visible) {
         if(visible) {
           this.refresh();
@@ -56,10 +52,11 @@ First release on 2023-03-25
           return;
         }
         this.query = this._getCreatedNxql();
+        // Needed when the query did not change (the search then runs only once)
+        this.$.homeSearch.search();
       },
 
       _getCreatedNxql: function() {
-        let now = new Date().toISOString().substring(0, 10);
         return `SELECT * FROM Document WHERE dc:created >= TIMESTAMP '${this.computeRelativeDate(-30)}'
           AND ecm:mixinType != 'Folderish'
           AND ecm:mixinType != 'SystemDocument'
