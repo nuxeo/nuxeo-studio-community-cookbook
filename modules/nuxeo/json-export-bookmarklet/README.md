@@ -1,6 +1,6 @@
 # json-export-bookmarklet
 
-A browser bookmarklet that displays the JSON of the document currently viewed in Nuxeo Web UI, using the REST API.
+A browser [bookmarklet](https://www.freecodecamp.org/news/what-are-bookmarklets/) that displays the JSON of the document currently viewed in Nuxeo Web UI, using the REST API.
 
 ## Usage
 
