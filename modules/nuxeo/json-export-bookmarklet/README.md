@@ -2,10 +2,6 @@
 
 A browser bookmarklet that displays the JSON of the document currently viewed in Nuxeo Web UI, using the REST API.
 
-## Prerequisites
-
-None. Works with any Nuxeo Web UI instance. Uses the current browser session.
-
 ## Usage
 
 On a document page in Web UI, click the bookmarklet. A new tab opens with the document JSON:
@@ -28,7 +24,6 @@ The JSON is fetched from `/api/v1/repo/<repo>/(id|path)/...` with all schemas (`
   * `ui/#!/doc/<uid>`
   * `ui/doc?id=<uid>` (permalink)
   * Any of the above prefixed with `repo/<repository>/`
-* The bookmarklet code must not contain `//` comments or a literal `%` character.
 
 ## Editing
 
