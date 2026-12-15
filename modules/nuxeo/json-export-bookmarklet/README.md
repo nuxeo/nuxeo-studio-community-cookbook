@@ -27,4 +27,4 @@ The JSON is fetched from `/api/v1/repo/<repo>/(id|path)/...` with all schemas (`
 
 ## Editing
 
-The `.prettierrc` in this folder sets the Prettier line width to 160, matching the current formatting of `json-export-bookmarklet.js`. Formatting the file with Prettier then only changes the lines you actually edit.
+The `.prettierrc` in this folder sets the Prettier line width to 160 in order to prevent Prettier from breaking long lines in the bookmarklet code.
