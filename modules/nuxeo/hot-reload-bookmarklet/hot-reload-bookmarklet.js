@@ -17,9 +17,9 @@ javascript: (function () {
         throw new Error(`HTTP ${response.status}: ${body}`);
       }
 
-      alert("Studio snapshot reloaded successfully.");
+      alert("Hot Reload completed");
     })
     .catch((error) => {
-      alert(`Studio hot reload failed: ${error.message}`);
+      alert(`Hot Reload failed: ${error.message}`);
     });
 })();
